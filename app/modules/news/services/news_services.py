@@ -13,8 +13,8 @@ FINNHUB_API_URL = getenv("FINNHUB_API_URL")
 FINNHUB_API_KEY = getenv("FINNHUB_API_KEY")
 
 
-NGN_MARKET_API_URL = getenv("NGN_MARKET_API_URL")
-NGN_MARKET_API_KEY = getenv("NGN_MARKET_API_KEY")
+WORLD_NEWS_API_URL = getenv("WORLD_NEWS_API_URL")
+WORLD_NEWS_API_KEY = getenv("WORLD_NEWS_API_KEY")
 
 
 class CategoryEnum(str, enum.Enum):
@@ -25,16 +25,12 @@ class CategoryEnum(str, enum.Enum):
 
 
 class NGXCategoryEnum(str, enum.Enum):
-    markets = "markets"
-    corporate_news = "corporate-news"
-    economy = "economy"
-    industries = "industries"
+    business = "business"
+    science = "science"
     technology = "technology"
-    personal_finance = "personal-finance"
-    product_updates = "product-updates"
-
-
-
+    education = "education"
+    health = "health"
+    environment = "environment"
 
 
 async def get_global_news(
@@ -81,42 +77,55 @@ async def get_global_news(
 
 
 async def get_ngn_news(
-    redis: redis_dependency, category: NGXCategoryEnum = NGXCategoryEnum.markets
+    redis: redis_dependency, category: NGXCategoryEnum = NGXCategoryEnum.business
 ) -> list[dict]:
 
     result = await redis.get("ngn_news:" + category.value)
     if result:
+        print("Returning cached NGN news data")
         return json.loads(result)
 
     async with httpx.AsyncClient() as client:
-        headers = {"Authorization": f"Bearer {NGN_MARKET_API_KEY}"}
-        query_params = {"category": category.value}
+        headers = {"x-api-key": WORLD_NEWS_API_KEY}
+        query_params = {
+            "source-country": "ng",
+            "categories": f"{category.value}",
+            "number": 50,
+        }
 
         logger.info(f"Fetching NGX movers data from API...{headers} {query_params}")
+        try:
 
-        response = await client.get(
-            f"{NGN_MARKET_API_URL}/blog/posts/",
-            headers=headers,
-            params=query_params,
-        )
-        response.raise_for_status()
-        raw_data = response.json().get("data", {}).get("data", [])
+            response = await client.get(
+                f"{WORLD_NEWS_API_URL}/search-news",
+                headers=headers,
+                params=query_params,
+            )
+            response.raise_for_status()
+            print(response.url)
+        except httpx.HTTPStatusError as e:
+            logger.error(
+                f"HTTP error occurred while fetching NGX news data: {e.response.status_code} - {e.response.text}"
+            )
+            return {
+                "error": f"HTTP error occurred while fetching NGX news data: {e.response.status_code} - {e.response.text}"
+            }
+        raw_data = response.json().get("news", [])
         # change cover-image to image and title to healine
+        print(raw_data)
 
         result = []
         for item in raw_data:
             result.append(
                 {
                     "headline": item.get("title"),
-                    "image": item.get("cover_image"),
+                    "image": item.get("image"),
                     "url": item.get("url"),
-                    "summary": item.get("excerpt"),
-                    "published_at": item.get("published_date"),
-                    "categories": [item.get("categories")],
+                    "summary": item.get("summary"),
+                    "published_at": item.get("publish_date"),
+                    "categories": [item.get("category")],
                 }
             )
 
-        await redis.setex(
-            "ngn_news:" + category.value, 60 * 60, json.dumps(result)
-        )
+        await redis.setex("ngn_news:" + category.value, 60 * 60 * 2, json.dumps(result))
         return result
