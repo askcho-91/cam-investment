@@ -111,8 +111,6 @@ async def get_ngn_news(
                 "error": f"HTTP error occurred while fetching NGX news data: {e.response.status_code} - {e.response.text}"
             }
         raw_data = response.json().get("news", [])
-        # change cover-image to image and title to healine
-        print(raw_data)
 
         result = []
         for item in raw_data:

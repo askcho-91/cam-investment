@@ -15,12 +15,12 @@ def password_reset(request: PasswordResetRequest):
     request_password_reset(email=request.email)
 
 
-@auth_router.post("/login")
-def login(login_data: LoginSchema, passwordless: bool = False):
-    """
-    Logs in a user using the Supabase client.
-    """
-    return login_user(passwordless, login_data.email, login_data.password)
+# @auth_router.post("/login")
+# def login(login_data: LoginSchema, passwordless: bool = False):
+#     """
+#     Logs in a user using the Supabase client.
+#     """
+#     return login_user(passwordless, login_data.email, login_data.password)
 
 
 @auth_router.get("/me")
