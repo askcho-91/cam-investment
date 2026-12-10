@@ -1,8 +1,15 @@
+from uuid import UUID, uuid4
+
 from app.modules.auth.services import create_user as auth_create_user
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
-from app.core.models import User
-from app.modules.users.schemas import CreateUserSchema, UpdateUserSchema
+from app.core.models import AccountDeletionRequest, User
+from app.modules.users.schemas import (
+    AccountDeletionRequestCreate,
+    CreateUserSchema,
+    UpdateUserSchema,
+)
 from app.core.dependencies import db_dependency
 
 
@@ -53,3 +60,50 @@ async def update_user(
     await db.commit()
     await db.refresh(stored_user)
     return stored_user
+
+
+async def create_account_deletion_request(
+    user: User, request_data: AccountDeletionRequestCreate, db: db_dependency
+) -> AccountDeletionRequest:
+    requester_id = UUID(str(user.id))
+    existing = await db.execute(
+        select(AccountDeletionRequest)
+        .where(
+            AccountDeletionRequest.requester_id_snapshot == requester_id,
+            AccountDeletionRequest.status == "requested",
+        )
+        .order_by(AccountDeletionRequest.created_at.desc())
+        .limit(1)
+    )
+    pending_request = existing.scalar_one_or_none()
+    if pending_request:
+        return pending_request
+
+    request = AccountDeletionRequest(
+        id=uuid4(),
+        requester_user_id=requester_id,
+        requester_id_snapshot=requester_id,
+        reason=request_data.reason.strip() if request_data.reason else None,
+        status="requested",
+    )
+    db.add(request)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        existing = await db.execute(
+            select(AccountDeletionRequest)
+            .where(
+                AccountDeletionRequest.requester_id_snapshot == requester_id,
+                AccountDeletionRequest.status == "requested",
+            )
+            .order_by(AccountDeletionRequest.created_at.desc())
+            .limit(1)
+        )
+        pending_request = existing.scalar_one_or_none()
+        if pending_request:
+            return pending_request
+        raise
+
+    await db.refresh(request)
+    return request

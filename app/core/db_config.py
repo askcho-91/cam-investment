@@ -43,4 +43,3 @@ sync_engine = create_engine(
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 Session = sessionmaker(bind=sync_engine, autocommit=False, autoflush=True)
-3

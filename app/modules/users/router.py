@@ -5,8 +5,14 @@ from app.core.dependencies import (
     db_dependency,
     redis_dependency,
 )
-from .services import create_user, update_user
-from .schemas import CreateUserSchema, UpdateUserSchema, UserResponse
+from .services import create_account_deletion_request, create_user, update_user
+from .schemas import (
+    AccountDeletionRequestCreate,
+    AccountDeletionRequestResponse,
+    CreateUserSchema,
+    UpdateUserSchema,
+    UserResponse,
+)
 
 user_router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -46,6 +52,19 @@ async def update_current_user_profile(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
         ) from exc
+
+
+@user_router.post(
+    "/me/account-deletion-requests",
+    response_model=AccountDeletionRequestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def request_account_deletion(
+    data: AccountDeletionRequestCreate,
+    user: current_user_dependency,
+    db: db_dependency,
+):
+    return await create_account_deletion_request(user, data, db)
 
 
 # @user_router.get("/{user_id}")
